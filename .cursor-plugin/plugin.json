@@ -1,0 +1,6 @@
+{
+  "name": "perf-gym",
+  "version": "0.1.0",
+  "description": "Profiler-guided, equivalence-checked evolutionary performance optimization skill & CLI (MAP-Elites + interleaved A/B stats).",
+  "skills": "./skills/"
+}

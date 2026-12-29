@@ -1,0 +1,18 @@
+{
+  "name": "perf-gym",
+  "displayName": "Perf Gym",
+  "version": "0.1.0",
+  "description": "Profiler-guided, equivalence-checked evolutionary performance optimization skill & CLI: cProfile/tracemalloc/V8 cpuprof localization, 3-stage correctness funnel with verigate equiv, interleaved A/B stats, and 2D MAP-Elites archive.",
+  "author": {
+    "name": "Nimeet Shah",
+    "url": "https://github.com/nimeetshah0"
+  },
+  "homepage": "https://github.com/nimeetshah0/perf-gym",
+  "repository": "https://github.com/nimeetshah0/perf-gym",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Run /perf-gym to profile this hotspot and evolve a faster, equivalence-checked optimization",
+    "Profile this Python or Node workload and rank the top self-time and allocation bottlenecks",
+    "Evaluate my optimization candidate with interleaved A/B timing and verigate equiv verification"
+  ]
+}

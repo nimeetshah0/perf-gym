@@ -1,0 +1,13 @@
+{
+  "name": "perf-gym",
+  "version": "0.1.0",
+  "description": "Profiler-guided, equivalence-checked evolutionary performance optimization skill & CLI (MAP-Elites + interleaved A/B stats).",
+  "author": {
+    "name": "Nimeet Shah",
+    "url": "https://github.com/nimeetshah0"
+  },
+  "homepage": "https://github.com/nimeetshah0/perf-gym",
+  "repository": "https://github.com/nimeetshah0/perf-gym",
+  "license": "MIT",
+  "keywords": ["perf-gym", "performance", "profiling", "benchmarking", "map-elites", "differential-fuzzing"]
+}
