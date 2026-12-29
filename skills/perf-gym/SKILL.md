@@ -17,6 +17,19 @@ Optimize real hotspots — **never guess, never break behavior, and never claim 
 
 ---
 
+## Zero-Prompt Autonomous Workflow
+
+The user only needs to say `/perf-gym` or `/perf-gym <slow area / file / function>` — **never ask them to provide `--bench-cmd`, `--test-cmd`, `--equiv-file`, or `--equiv-fn`**. Drive the entire loop automatically:
+
+1. **Discover target & tests:** Locate the target code (from the user's brief hint or recent diff/tests) and the fastest deterministic test command; run it once to confirm baseline passes.
+2. **Synthesize a benchmark if none exists:** Write a deterministic benchmark script under `/tmp/perf-gym/<slug>/bench.<py|mjs|sh>` (**never** inside the target repo) sized for ~30–200ms baseline runtime, printing `PERF_GYM_METRIC:{"elapsed_ms": ..., "peak_mem_kb": ...}` plus output sanity assertions.
+3. **Profile first:** Run `perf-gym profile` to pinpoint the actual hottest function(s) and top allocations.
+4. **Init with equivalence wired:** Run `perf-gym init` passing `--equiv-file` and `--equiv-fn` for the hot function so `verigate equiv` verifies every candidate automatically.
+5. **Evolve 3–5 candidates:** Loop `select` → focused edit → `eval-candidate`, learning from any shrunk `BROKEN_EQUIV` counterexamples in the rejected graveyard.
+6. **Promote or rollback:** Automatically `promote` the top statistically-confirmed `IMPROVED` elite (or `rollback` if none beat baseline) and report a concise before/after table + Pareto alternatives. Only pause to ask the user if the workload requires external credentials/data you cannot synthesize, or if two Pareto elites represent a real product tradeoff (e.g., tiny 2x diff vs structural 6x rewrite).
+
+---
+
 ## Phase 0: Doctor & Baseline Calibration
 
 1. Run `perf-gym doctor --repo . --json` to confirm `git`, `/usr/bin/time`, `node`, and `verigate` availability.
