@@ -8,7 +8,7 @@
       "name": "perf-gym",
       "source": "./",
       "description": "Profiler-guided, equivalence-checked evolutionary performance optimization skill & CLI (MAP-Elites + interleaved A/B stats).",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "development"
     }
   ]

@@ -402,6 +402,56 @@ class PerfGymTests(unittest.TestCase):
             pg.classify_perf_verdict(True, True, True, 1.3, 0.9, 1.8, 0.12, 25.0, 0.0),
             "TENTATIVE_IMPROVEMENT",
         )
+        # Fast median but regressed p95 tail -> REGRESSED_TAIL
+        self.assertEqual(
+            pg.classify_perf_verdict(True, True, True, 2.0, 1.8, 2.2, 0.01, 2.0, 0.0, p95_regression_pct=30.0, max_p95_regression_pct=25.0),
+            "REGRESSED_TAIL",
+        )
+        s = pg.summarize_samples([5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 40.0])
+        self.assertIn("p99_ms", s)
+        self.assertGreater(s["p99_ms"], s["p95_ms"])
+
+    def test_13_tail_latency_regression_guard_rejects_spiky_candidate(self) -> None:
+        with _init_git_repo({
+            "algo.py": "def run():\n    return 'base'\n",
+            "bench.py": (
+                "import json, pathlib\n"
+                "from algo import run\n"
+                "mode = run()\n"
+                "if mode == 'base':\n"
+                "    ms = 10.0\n"
+                "else:\n"
+                "    cf = pathlib.Path('.cand_count')\n"
+                "    n = int(cf.read_text()) + 1 if cf.exists() else 1\n"
+                "    cf.write_text(str(n))\n"
+                "    ms = 40.0 if n == 7 else 5.0\n"
+                "print('PERF_GYM_METRIC:' + json.dumps({'elapsed_ms': ms, 'peak_mem_kb': 1000.0}))\n"
+            ),
+        }) as tmp:
+            repo = Path(tmp)
+            _run_cli(
+                [
+                    "init", "--repo", str(repo),
+                    "--bench-cmd", f"{sys.executable} bench.py",
+                    "--warmup", "0", "--runs", "7",
+                    "--max-p95-regression-pct", "25.0",
+                ],
+                cwd=repo,
+            )
+            (repo / "algo.py").write_text("def run():\n    return 'spiky'\n", encoding="utf-8")
+            r = _run_cli(["eval-candidate", "--repo", str(repo), "--skip-equiv", "--label", "spiky gc cache", "--json"], cwd=repo)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            d = json.loads(r.stdout)
+            self.assertEqual(d["verdict"], "REGRESSED_TAIL", d)
+            self.assertGreater(d["p95RegressionPct"], 25.0)
+            self.assertGreater(d["candidateP95Ms"], d["baselineP95Ms"])
+            self.assertIn("REGRESSED_TAIL", pg._format_eval_markdown(d))
+
+            st = json.loads(_run_cli(["status", "--repo", str(repo), "--json"], cwd=repo).stdout)
+            self.assertEqual(st["archive"]["cells"], {})
+
+            sel_md = _run_cli(["select", "--repo", str(repo), "--markdown"], cwd=repo).stdout
+            self.assertIn("REGRESSED_TAIL", sel_md)
 
 
 if __name__ == "__main__":

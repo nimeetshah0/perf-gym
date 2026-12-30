@@ -17,6 +17,7 @@ Running all baseline samples followed by all candidate samples is vulnerable to 
 - `NEUTRAL`: neither meaningfully faster nor slower.
 - `REGRESSED`: statistically slower than `1 / min_speedup`.
 - `REGRESSED_MEMORY`: median peak memory grew more than `--max-mem-regression-pct`.
+- `REGRESSED_TAIL`: `p95` tail latency grew more than `--max-p95-regression-pct` (default `25%`), even if median `p50` improved (*The Tail at Scale*).
 - `BROKEN_TESTS` / `BROKEN_EQUIV` / `BROKEN_BENCH`: failed Stage 1, 2, or 3.
 
 ## 2D MAP-Elites Grid

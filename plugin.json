@@ -1,7 +1,7 @@
 {
   "name": "perf-gym",
   "displayName": "Perf Gym",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Profiler-guided, equivalence-checked evolutionary performance optimization skill & CLI: cProfile/tracemalloc/V8 cpuprof localization, 3-stage correctness funnel with verigate equiv, interleaved A/B stats, and 2D MAP-Elites archive.",
   "author": {
     "name": "Nimeet Shah",

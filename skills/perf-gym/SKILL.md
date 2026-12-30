@@ -80,7 +80,7 @@ perf-gym eval-candidate --repo . --label "<short hypothesis>" --markdown
 
 - **Stage 1:** Fast-fail `--test-cmd` (`BROKEN_TESTS`).
 - **Stage 2:** Differential equivalence via `verigate equiv` or `--equiv-cmd` (`BROKEN_EQUIV`, capturing the **shrunk minimal counterexample**).
-- **Stage 3:** Interleaved A/B benchmark alternating `(baseline, candidate)` and `(candidate, baseline)` with bootstrap 95% CI, paired sign-flip permutation p-value, noise-floor check, and memory regression guard (`REGRESSED_MEMORY`).
+- **Stage 3:** Interleaved A/B benchmark alternating `(baseline, candidate)` and `(candidate, baseline)` with bootstrap 95% CI, paired sign-flip permutation p-value, noise-floor check, `p95`/`p99` tail-latency guard (`REGRESSED_TAIL`, `--max-p95-regression-pct`), and memory regression guard (`REGRESSED_MEMORY`).
 
 See [statistics-and-elites.md](references/statistics-and-elites.md) for exact verdict rules and the 2D MAP-Elites grid.
 

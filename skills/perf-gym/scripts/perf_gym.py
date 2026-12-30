@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 _METRIC_PREFIX = "PERF_GYM_METRIC:"
 _STATE_ROOT = Path("/tmp/perf-gym")
@@ -327,6 +327,7 @@ def summarize_samples(samples_ms: Sequence[float], mems_kb: Sequence[float] = ()
             "median_ms": 0.0,
             "mean_ms": 0.0,
             "p95_ms": 0.0,
+            "p99_ms": 0.0,
             "min_ms": 0.0,
             "max_ms": 0.0,
             "stdev_ms": 0.0,
@@ -348,6 +349,7 @@ def summarize_samples(samples_ms: Sequence[float], mems_kb: Sequence[float] = ()
         "median_ms": round(med_v, 4),
         "mean_ms": round(mean_v, 4),
         "p95_ms": round(_percentile(s, 95.0), 4),
+        "p99_ms": round(_percentile(s, 99.0), 4),
         "min_ms": round(s[0], 4),
         "max_ms": round(s[-1], 4),
         "stdev_ms": round(sd_v, 4),
@@ -446,6 +448,8 @@ def classify_perf_verdict(
     alpha: float = 0.05,
     max_cv_pct: float = 15.0,
     max_mem_regression_pct: float = 20.0,
+    p95_regression_pct: float = 0.0,
+    max_p95_regression_pct: float = 25.0,
 ) -> str:
     """Classify candidate performance verdict honestly without claiming noisy wins."""
     if not tests_ok:
@@ -456,6 +460,8 @@ def classify_perf_verdict(
         return "BROKEN_BENCH"
     if mem_regression_pct > max_mem_regression_pct:
         return "REGRESSED_MEMORY"
+    if p95_regression_pct > max_p95_regression_pct:
+        return "REGRESSED_TAIL"
     if speedup < (1.0 / min_speedup) and (p_value <= alpha or ci_high < 1.0):
         return "REGRESSED"
     if speedup >= min_speedup and p_value <= alpha and ci_low > 1.0 and base_cv_pct <= max_cv_pct:
@@ -575,6 +581,11 @@ def _run_interleaved_ab(
     c_mem_med = c_sum["median_mem_kb"]
     mem_ratio = (c_mem_med / b_mem_med) if b_mem_med > 0 else 1.0
     mem_reg_pct = (mem_ratio - 1.0) * 100.0
+    b_p95 = float(b_sum["p95_ms"])
+    c_p95 = float(c_sum["p95_ms"])
+    p95_ratio = (c_p95 / b_p95) if b_p95 > 0 else 1.0
+    p95_reg_pct = (p95_ratio - 1.0) * 100.0
+    p95_speedup = (b_p95 / c_p95) if c_p95 > 0 else 1.0
     return {
         "ok": True,
         "baseSamplesMs": base_ms,
@@ -589,6 +600,9 @@ def _run_interleaved_ab(
         "pValue": pval,
         "memRatio": round(mem_ratio, 4),
         "memRegressionPct": round(mem_reg_pct, 2),
+        "p95Speedup": round(p95_speedup, 4),
+        "p95Ratio": round(p95_ratio, 4),
+        "p95RegressionPct": round(p95_reg_pct, 2),
     }
 
 
@@ -795,7 +809,8 @@ def _format_eval_markdown(rec: Dict[str, Any]) -> str:
         "",
         f"- **Cell:** `{rec.get('diffBucket', '?')}:{rec.get('memBucket', '?')}` ({rec.get('changedLines', 0)} changed lines)",
         f"- **Speedup:** `{rec.get('speedup', 1.0):.3f}x` (95% CI `[{rec.get('ciLow', 1.0):.3f}x, {rec.get('ciHigh', 1.0):.3f}x]`, permutation `p={rec.get('pValue', 1.0):.4g}`)",
-        f"- **Latency:** baseline `{rec.get('baselineMedianMs', 0):.2f} ms` (CV `{rec.get('baselineCvPct', 0):.1f}%`) -> candidate `{rec.get('candidateMedianMs', 0):.2f} ms` (p95 `{rec.get('candidateP95Ms', 0):.2f} ms`)",
+        f"- **Latency (p50):** baseline `{rec.get('baselineMedianMs', 0):.2f} ms` (CV `{rec.get('baselineCvPct', 0):.1f}%`) -> candidate `{rec.get('candidateMedianMs', 0):.2f} ms`",
+        f"- **Tail (p95 / p99):** baseline `{rec.get('baselineP95Ms', 0):.2f} / {rec.get('baselineP99Ms', 0):.2f} ms` -> candidate `{rec.get('candidateP95Ms', 0):.2f} / {rec.get('candidateP99Ms', 0):.2f} ms` (p95 `{rec.get('p95RegressionPct', 0):+.1f}%`)",
         f"- **Memory:** ratio `{rec.get('memRatio', 1.0):.3f}x` ({rec.get('memRegressionPct', 0):+.1f}%)",
     ]
     if rec.get("label"):
@@ -933,6 +948,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         "alpha": args.alpha,
         "maxCvPct": args.max_cv_pct,
         "maxMemRegressionPct": args.max_mem_regression_pct,
+        "maxP95RegressionPct": args.max_p95_regression_pct,
         "timeout": args.timeout,
         "baselineCalibration": cal_summary,
     }
@@ -1254,7 +1270,12 @@ def cmd_eval_candidate(args: argparse.Namespace) -> int:
     p_val = float(bench_res.get("pValue") or 1.0)
     mem_ratio = float(bench_res.get("memRatio") or 1.0)
     mem_reg_pct = float(bench_res.get("memRegressionPct") or 0.0)
+    p95_speedup = float(bench_res.get("p95Speedup") or 1.0)
+    p95_ratio = float(bench_res.get("p95Ratio") or 1.0)
+    p95_reg_pct = float(bench_res.get("p95RegressionPct") or 0.0)
     base_cv = float(b_sum.get("cv_pct") or 0.0)
+    max_mem_reg = float(cfg.get("maxMemRegressionPct") or 20.0)
+    max_p95_reg = float(cfg.get("maxP95RegressionPct") or 25.0)
 
     verdict = classify_perf_verdict(
         tests_ok=tests_ok,
@@ -1269,8 +1290,18 @@ def cmd_eval_candidate(args: argparse.Namespace) -> int:
         min_speedup=float(cfg.get("minSpeedup") or 1.05),
         alpha=float(cfg.get("alpha") or 0.05),
         max_cv_pct=float(cfg.get("maxCvPct") or 15.0),
-        max_mem_regression_pct=float(cfg.get("maxMemRegressionPct") or 20.0),
+        max_mem_regression_pct=max_mem_reg,
+        p95_regression_pct=p95_reg_pct,
+        max_p95_regression_pct=max_p95_reg,
     )
+    if verdict == "REGRESSED_TAIL" and not reason:
+        reason = (
+            f"p95 tail latency regressed {p95_reg_pct:+.1f}% "
+            f"(baseline {float(b_sum.get('p95_ms') or 0.0):.2f}ms -> "
+            f"candidate {float(c_sum.get('p95_ms') or 0.0):.2f}ms, max +{max_p95_reg:.1f}%)"
+        )
+    elif verdict == "REGRESSED_MEMORY" and not reason:
+        reason = f"median peak memory regressed {mem_reg_pct:+.1f}% (max +{max_mem_reg:.1f}%)"
 
     rec: Dict[str, Any] = {
         "id": cand_id,
@@ -1291,9 +1322,15 @@ def cmd_eval_candidate(args: argparse.Namespace) -> int:
         "ciHigh": ci_high,
         "pValue": p_val,
         "baselineMedianMs": float(b_sum.get("median_ms") or 0.0),
+        "baselineP95Ms": float(b_sum.get("p95_ms") or 0.0),
+        "baselineP99Ms": float(b_sum.get("p99_ms") or 0.0),
         "baselineCvPct": base_cv,
         "candidateMedianMs": float(c_sum.get("median_ms") or 0.0),
         "candidateP95Ms": float(c_sum.get("p95_ms") or 0.0),
+        "candidateP99Ms": float(c_sum.get("p99_ms") or 0.0),
+        "p95Speedup": p95_speedup,
+        "p95Ratio": p95_ratio,
+        "p95RegressionPct": p95_reg_pct,
         "memRatio": mem_ratio,
         "memRegressionPct": mem_reg_pct,
         "counterexample": counterexample,
@@ -1302,7 +1339,7 @@ def cmd_eval_candidate(args: argparse.Namespace) -> int:
     _write_json(sdir / "archive.json", archive)
     _append_jsonl(sdir / "history.jsonl", rec)
 
-    sys.stderr.write(f"[perf-gym {cand_id}] {verdict} speedup={speedup:.3f}x p={p_val:.4g}\n")
+    sys.stderr.write(f"[perf-gym {cand_id}] {verdict} speedup={speedup:.3f}x p={p_val:.4g} p95={p95_reg_pct:+.1f}%\n")
     sys.stderr.flush()
     if args.json:
         print(json.dumps(rec, indent=2))
@@ -1342,7 +1379,7 @@ def cmd_select(args: argparse.Namespace) -> int:
 
     graveyard = [
         c for c in (archive.get("candidates") or [])
-        if c.get("verdict") in ("BROKEN_TESTS", "BROKEN_EQUIV", "REGRESSED", "REGRESSED_MEMORY")
+        if c.get("verdict") in ("BROKEN_TESTS", "BROKEN_EQUIV", "REGRESSED", "REGRESSED_MEMORY", "REGRESSED_TAIL")
     ][-8:]
 
     lines = ["# Perf Gym Parent Selection Brief", ""]
@@ -1482,6 +1519,7 @@ def build_parser() -> argparse.ArgumentParser:
     ini.add_argument("--alpha", type=float, default=0.05)
     ini.add_argument("--max-cv-pct", type=float, default=15.0)
     ini.add_argument("--max-mem-regression-pct", type=float, default=20.0)
+    ini.add_argument("--max-p95-regression-pct", type=float, default=25.0)
     ini.add_argument("--timeout", type=int, default=120)
     ini.add_argument("--json", action="store_true")
 
